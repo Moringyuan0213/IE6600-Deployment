@@ -17,6 +17,14 @@ st.write(
     "and explore shorter periods."
 )
 
+# State the full-year finding before users explore the filtered views.
+st.info(
+    "2025 overview: Austin and Seattle received almost identical "
+    "precipitation totals, but Seattle had 35 more wet days "
+    "(131 versus 96; wet days have precipitation ≥1 mm)."
+)
+
+
 # Read the project data from S3 and cache it across interactions.
 @st.cache_data
 def load_data():
@@ -68,6 +76,10 @@ filtered_df = weather_df[
     )
 ].copy()
 
+if filtered_df.empty:
+    st.info("No records are available for the selected cities and dates.")
+    st.stop()
+
 st.caption(
     f"Selected period: {start_date:%b %d, %Y} – "
     f"{end_date:%b %d, %Y} | "
@@ -88,13 +100,110 @@ city_linestyles = {
     "Seattle": ":"
 }
 
+# Summarize one selected city for the current date range.
+st.subheader("Weather at a glance")
+
+summary_city = st.selectbox(
+    "Choose a city for the summary",
+    options = sorted(selected_cities)
+)
+
+summary_df = filtered_df[
+    filtered_df["city"] == summary_city
+]
+
+st.caption(
+    f"{summary_city} | {start_date:%b %d, %Y} – "
+    f"{end_date:%b %d, %Y}. "
+    "This selection controls the summary only."
+)
+
+col1, col2, col3, col4 = st.columns(4)
+
+with col1:
+    st.metric(
+        "Mean temperature",
+        f"{summary_df['temperature_2m_mean'].mean():.1f} °C"
+    )
+
+with col2:
+    st.metric(
+        "Total precipitation",
+        f"{summary_df['precipitation_sum'].sum():,.1f} mm"
+    )
+
+with col3:
+    st.metric(
+        "Wet days (≥1 mm)",
+        int((summary_df["precipitation_sum"] >= 1).sum())
+    )
+
+with col4:
+    st.metric(
+        "Largest daily precipitation",
+        f"{summary_df['precipitation_sum'].max():.1f} mm"
+    )
+
+# Compare wet-day counts within the selected cities and dates.
+comparison_cities = [
+    city for city in sorted(selected_cities)
+    if city != summary_city
+]
+
+if comparison_cities:
+    comparison_city = st.selectbox(
+        "Compare wet-day count with",
+        options = comparison_cities
+    )
+
+    comparison_df = filtered_df[
+        filtered_df["city"] == comparison_city
+    ]
+
+    summary_wet_days = int(
+        (summary_df["precipitation_sum"] >= 1).sum()
+    )
+    comparison_wet_days = int(
+        (comparison_df["precipitation_sum"] >= 1).sum()
+    )
+    difference = summary_wet_days - comparison_wet_days
+
+    if difference > 0:
+        comparison_text = (
+            f"{summary_city} recorded {difference} more wet days "
+            f"than {comparison_city}"
+        )
+    elif difference < 0:
+        comparison_text = (
+            f"{summary_city} recorded {abs(difference)} fewer wet days "
+            f"than {comparison_city}"
+        )
+    else:
+        comparison_text = (
+            f"{summary_city} and {comparison_city} recorded "
+            f"the same number of wet days ({summary_wet_days})"
+        )
+
+    st.write(
+        comparison_text
+        + " during the selected period. "
+        "This comparison does not change the charts."
+    )
+else:
+    st.caption(
+        "Select another city in the sidebar to compare wet-day counts."
+    )
+
 # Organize the three charts into two related topics.
-temperature_tab, precipitation_tab = st.tabs(["Temperature", "Precipitation"])
+temperature_tab, precipitation_tab = st.tabs(
+    ["Temperature", "Precipitation"]
+)
 
 with temperature_tab:
     st.subheader("How did daily temperatures change?")
     st.caption(
-        "Daily mean temperature (°C). Colors and line styles identify each city."
+        "Daily mean temperature (°C). "
+        "Colors and line styles identify each city."
     )
 
     fig, ax = plt.subplots(figsize = (10, 4))
@@ -127,12 +236,12 @@ with temperature_tab:
     st.pyplot(fig)
     plt.close(fig)
 
-
 with precipitation_tab:
     st.write(
         "Compare totals with frequency and daily amounts. "
         "All values below use the cities and dates selected in the sidebar."
     )
+
     precipitation_summary = filtered_df.assign(
         wet_day = filtered_df["precipitation_sum"] >= 1
     ).groupby("city").agg(
@@ -140,6 +249,7 @@ with precipitation_tab:
         wet_days = ("wet_day", "sum"),
         largest_daily_precipitation_mm = ("precipitation_sum", "max")
     )
+
     st.dataframe(
         precipitation_summary.rename(columns = {
             "total_precipitation_mm": "Total precipitation (mm)",
@@ -169,7 +279,10 @@ with precipitation_tab:
     bars = ax.bar(
         wet_day_counts.index,
         wet_day_counts.values,
-        color = [city_colors[city] for city in wet_day_counts.index]
+        color = [
+            city_colors[city]
+            for city in wet_day_counts.index
+        ]
     )
 
     # Label values so readers do not need to rely on color.
@@ -197,9 +310,8 @@ with precipitation_tab:
 
     st.subheader("How much precipitation fell on wet days?")
     st.caption(
-        "Only days with at least 1 mm of precipitation are included. "
-        "Boxes show the middle 50%, the line marks the median, and "
-        "points beyond the whiskers are potential outliers."
+        "Wet days only (≥1 mm). Boxes show the middle 50%; "
+        "black lines mark medians. All extreme values are retained."
     )
 
     # Compare precipitation amounts on wet days.
@@ -213,7 +325,9 @@ with precipitation_tab:
     ]
 
     if not box_cities:
-        st.info("There are no wet days in the selected cities and dates.")
+        st.info(
+            "There are no wet days in the selected cities and dates."
+        )
     else:
         box_data = [
             wet_df.loc[
@@ -228,7 +342,10 @@ with precipitation_tab:
         boxes = ax.boxplot(
             box_data,
             patch_artist = True,
-            medianprops = {"color": "black", "linewidth": 1.5},
+            medianprops = {
+                "color": "black",
+                "linewidth": 1.5
+            },
             flierprops = {
                 "marker": "o",
                 "markersize": 4,
@@ -257,12 +374,13 @@ with precipitation_tab:
 st.subheader("What do annual totals leave out?")
 st.write(
     "Full-year 2025 finding (all three cities): Austin and Seattle received "
-    "almost the same total precipitation—1,036.6 mm and 1,036.1 mm—but "
+    "almost the same total precipitation, 1,036.6 mm and 1,036.1 mm, while "
     "Austin had 96 wet days compared with Seattle's 131. Austin's largest "
     "daily amount was 126.1 mm, compared with Seattle's 33.7 mm. "
-    "Annual totals alone therefore do not describe precipitation frequency "
+    "Therefore, annual totals alone do not describe precipitation frequency "
     "or the size of the most extreme daily amounts."
 )
+
 st.caption(
     "This full-year finding stays fixed when filters change. "
     "The charts and summary table reflect your selected cities and dates."
@@ -272,7 +390,6 @@ st.caption(
 with st.expander("View data for the selected cities and dates"):
     st.dataframe(filtered_df, hide_index = True)
 
-
 st.subheader("Data source and scope")
 st.markdown(
     "Source: [Open-Meteo Historical Weather API]"
@@ -280,13 +397,11 @@ st.markdown(
     "Daily data for January 1–December 31, 2025, retrieved using the "
     "Session 8 API → Python → S3 workflow."
 )
+
 st.caption(
-    "Historical values are gridded weather reanalysis estimates, not direct "
-    "measurements from a single city weather station. Dates use each city's "
-    "local time. Temperature is in °C, precipitation in mm (including rain "
-    "and the water equivalent of snow), and wind speed in km/h. "
-    "Wet days are defined here as daily precipitation ≥1 mm. "
-    "Boxplot whiskers extend to the most distant values within 1.5 times "
-    "the interquartile range; points beyond them are retained. "
-    "One year describes weather in 2025, not long-term climate."
+    "Findings describe 2025 weather, not long-term climate. Data are "
+    "historical weather estimates from Open-Meteo, rather than readings from "
+    "a single weather station. Dates follow local time. Units are °C for "
+    "temperature, mm for precipitation (rain and snow water equivalent), "
+    "and km/h for wind speed. Wet days have at least 1 mm of precipitation."
 )
