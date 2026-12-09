@@ -5,23 +5,31 @@
 
 ## Overview
 
-This project examines how similar annual precipitation totals can reflect different daily weather patterns. It compares three cities using daily temperature trends, wet-day counts, and the distribution of precipitation on wet days.
+This project examines how similar annual precipitation totals can reflect different daily weather patterns. It compares three cities through temperature trends, wet-day counts, and precipitation amounts on wet days.
 
-In 2025, Austin and Seattle received nearly identical precipitation totals—1,036.6 mm and 1,036.1 mm—but Seattle recorded 131 wet days compared with Austin's 96. Austin's largest daily amount was 126.1 mm, compared with Seattle's 33.7 mm. Annual totals therefore conceal differences in frequency and extreme daily amounts.
+In 2025, Austin and Seattle received nearly identical precipitation totals, 1,036.6 mm and 1,036.1 mm, but Seattle recorded 131 wet days compared with Austin's 96. Austin's largest daily amount was 126.1 mm, compared with Seattle's 33.7 mm.
 
-## Features
+## Using the app
 
-The sidebar provides city selection and date-range filtering. Both controls update the three charts and precipitation summary table.
+The sidebar controls which cities and dates appear in the charts and tables.
+
+The **Weather at a glance** section summarizes one selected city using four metrics:
+- Mean temperature
+- Total precipitation
+- Wet-day count
+- Largest daily precipitation amount
+
+A second city selector compares wet-day counts over the same period. These summary controls do not change the charts.
+
+The charts are organized into two tabs:
 
 | View | Purpose |
 |---|---|
 | Temperature line chart | Compare daily mean temperatures over time |
-| Wet-day bar chart | Compare the frequency of days with precipitation ≥1 mm |
-| Precipitation boxplot | Compare daily amounts on wet days, including extreme values |
+| Wet-day bar chart | Compare precipitation frequency |
+| Precipitation boxplot | Compare daily amounts on wet days |
 
-City colors remain consistent across views. Line styles and direct labels provide additional ways to distinguish categories.
-
-The closing takeaway describes the full year and remains fixed when filters change.
+The opening overview and closing takeaway describe the full year and remain fixed when filters change.
 
 ## Data and methods
 
@@ -31,19 +39,29 @@ The dataset contains 1,095 city-day records covering January 1–December 31, 20
 
 - Temperature is measured in °C, precipitation in mm, and wind speed in km/h.
 - Precipitation includes rain and the water equivalent of snow.
-- Daily records use each city's local time.
+- Dates follow each city's local time.
 - Wet days are defined as days with precipitation ≥1 mm.
-- Boxplots retain extreme values; whiskers follow the 1.5 × IQR rule.
+- Boxplot whiskers follow the 1.5 × IQR rule. All extreme values are retained.
 
-Historical values are gridded reanalysis estimates rather than measurements from a single weather station. Findings are limited to 2025 and do not establish long-term climate patterns.
+Historical values are gridded reanalysis estimates rather than measurements from a single weather station. Findings describe 2025 weather, not long-term climate.
+
+## Design
+
+The app opens with a full-year overview before users apply filters. Tabs group related charts, and an expandable table provides access to individual records.
+
+Each city keeps the same color across all charts: orange for Austin, blue for Boston, and blue-green for Seattle. Different line styles, city labels, and bar-value labels provide additional ways to read the charts without relying only on color.
 
 ## Application structure
 
-Data follows this workflow:
-
 **Open-Meteo API → Python → AWS S3 → Streamlit → Render**
 
-The app reads the CSV from S3 at runtime using boto3. The loading function uses `@st.cache_data` to avoid repeated downloads during filtering. AWS credentials are configured outside the source code.
+The data preparation notebook collects and checks the data before uploading it to S3. The app reads the CSV from S3 at runtime using boto3. The loading function uses `@st.cache_data` to avoid repeated downloads during filtering.
+
+### Files
+
+- `app.py`: Streamlit application
+- `requirements.txt`: Application dependencies
+- `IE6600_Project2_Weather_Data.ipynb`: Data collection, validation, and S3 upload
 
 ## Local setup
 
@@ -59,18 +77,32 @@ Configure AWS credentials with permission to read the project data, then start t
 python3 -m streamlit run app.py
 ```
 
+Credentials are kept outside the source code.
+
 ## Deployment
 
-The app is hosted on Render. AWS credentials are supplied through environment variables.
+The app is hosted on Render, with AWS credentials supplied through environment variables.
 
-**Build command**
+Build command:
+
 ```bash
 pip install -r requirements.txt
 ```
 
-**Start command**
+Start command:
+
 ```bash
 streamlit run app.py --server.port $PORT --server.address 0.0.0.0
 ```
 
+Required environment variables:
+- `AWS_ACCESS_KEY_ID`
+- `AWS_SECRET_ACCESS_KEY`
+- `AWS_DEFAULT_REGION=ca-west-1`
+
 The free hosting instance may take 50 seconds or longer to respond after inactivity.
+
+
+## AI assistance
+
+OpenAI Codex(GPT-6.1 Sol Light) assisted with coding, English grammar revisions, and troubleshooting including answering how-to questions and resolving issues during Render setup. The layout ideas are developed by myself but asked AI how to implement them in Streamlit when I was unsure. 
